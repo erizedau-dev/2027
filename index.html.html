@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2027 Annual Habit Heatmaps</title>
+<style>
+:root{color-scheme:dark;--bg:#202020;--panel:#202020;--cell:#373737;--text:#f1f1f1;--muted:#a7a7a7;--gap:3px;--cell-size:clamp(8px,1.05vw,14px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:22px 20px 28px}
+main{max-width:1200px;margin:auto}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px;flex-wrap:wrap}.top h1{font-size:22px;font-weight:500;margin:0}.actions{display:flex;gap:8px;flex-wrap:wrap}button,.file-label{border:1px solid #555;background:#292929;color:#eee;border-radius:6px;padding:7px 11px;font:inherit;font-size:12px;cursor:pointer}button:hover,.file-label:hover{background:#383838}input[type=file]{display:none}
+.heatmap{margin:0 0 42px}.heatmap h2{font-size:27px;line-height:1.2;font-weight:450;margin:0 0 14px}.mapline{display:grid;grid-template-columns:22px minmax(0,1fr);gap:7px;align-items:start}.days{height:calc(var(--cell-size)*7 + var(--gap)*6);display:grid;grid-template-rows:repeat(7,var(--cell-size));gap:var(--gap);align-items:center;color:#ddd;font-size:10px;text-align:center}.days span{line-height:var(--cell-size)}.scroll{min-width:0;overflow-x:auto;padding-bottom:2px}.weeks{display:grid;grid-template-columns:repeat(53,var(--cell-size));grid-template-rows:repeat(7,var(--cell-size));grid-auto-flow:column;gap:var(--gap);width:max-content}.day{width:var(--cell-size);height:var(--cell-size);background:var(--cell);border:0;border-radius:1px;padding:0;cursor:pointer;outline-offset:2px}.day:hover{outline:1px solid #eee}.day:focus-visible{outline:2px solid white}.day.empty{visibility:hidden;pointer-events:none}.months{height:24px;position:relative;width:calc(53 * var(--cell-size) + 52 * var(--gap));color:#eee;font-size:11px;font-weight:600;margin-top:10px}.months span{position:absolute;top:0;white-space:nowrap}.foot{color:var(--muted);font-size:11px;margin-top:-25px}.tip{color:var(--muted);font-size:12px;margin:0 0 20px}.status{font-size:12px;color:var(--muted);min-height:17px}
+@media(max-width:600px){body{padding:17px 12px}.heatmap h2{font-size:23px}.top h1{font-size:19px}}
+</style>
+</head>
+<body>
+<main>
+ <header class="top"><h1>2027 — Annual Activity Tracker</h1><div class="actions"><button id="clear">Clear all</button><button id="export">Export data</button><label class="file-label" for="import">Import data</label><input id="import" type="file" accept="application/json"></div></header>
+ <p class="tip">Click a square to mark that activity complete for the day. Click it again to clear it. Your changes are saved in this browser.</p>
+ <div id="maps"></div><div class="status" id="status" aria-live="polite"></div>
+</main>
+<script>
+const YEAR=2027;
+const habits=[
+ {name:'Gym Heatmap',key:'gym',color:'#3478D4'},
+ {name:'Trading Heatmap',key:'trading',color:'#D94B4B'},
+ {name:'Study Heatmap',key:'study',color:'#D9AD37'},
+ {name:'Macros Heatmap',key:'macros',color:'#32A879'}
+];
+const STORE='annual-habit-heatmaps-2027-v1';
+let data={};
+try{data=JSON.parse(localStorage.getItem(STORE)||'{}')||{}}catch(e){data={}}
+const start=new Date(YEAR,0,1),end=new Date(YEAR,11,31);
+const firstSunday=new Date(start);firstSunday.setDate(start.getDate()-start.getDay());
+const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dayNames=['S','M','T','W','T','F','S'];
+const maps=document.getElementById('maps');
+function dateKey(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function save(){try{localStorage.setItem(STORE,JSON.stringify(data));document.getElementById('status').textContent='Saved in this browser.'}catch(e){document.getElementById('status').textContent='Browser storage is unavailable. Export your data to keep a backup.'}}
+function build(){maps.innerHTML='';habits.forEach(h=>{
+ const section=document.createElement('section');section.className='heatmap';
+ const title=document.createElement('h2');title.textContent=h.name;section.appendChild(title);
+ const line=document.createElement('div');line.className='mapline';
+ const labels=document.createElement('div');labels.className='days';dayNames.forEach(n=>{const s=document.createElement('span');s.textContent=n;labels.appendChild(s)});line.appendChild(labels);
+ const scroll=document.createElement('div');scroll.className='scroll';
+ const grid=document.createElement('div');grid.className='weeks';
+ const monthPositions=[];
+ for(let week=0;week<53;week++){
+  for(let dow=0;dow<7;dow++){
+   const d=new Date(firstSunday);d.setDate(firstSunday.getDate()+week*7+dow);
+   const cell=document.createElement('button');cell.className='day';cell.type='button';
+   if(d<start||d>end){cell.classList.add('empty');cell.disabled=true;cell.setAttribute('aria-hidden','true')}
+   else{
+    const key=dateKey(d);cell.dataset.date=key;cell.title=`${key} · ${h.name.replace(' Heatmap','')}`;
+    if(data[h.key]?.[key])cell.style.background=h.color;
+    cell.setAttribute('aria-label',`${key}, ${data[h.key]?.[key]?'completed':'not completed'}: ${h.name}`);
+    cell.addEventListener('click',()=>{data[h.key]??={};if(data[h.key][key])delete data[h.key][key];else data[h.key][key]=true;cell.style.background=data[h.key][key]?h.color:'var(--cell)';cell.setAttribute('aria-label',`${key}, ${data[h.key][key]?'completed':'not completed'}: ${h.name}`);save()});
+   }
+   grid.appendChild(cell);
+  }
+ }
+ scroll.appendChild(grid);
+ const months=document.createElement('div');months.className='months';
+ for(let m=0;m<12;m++){const d=new Date(YEAR,m,1);const week=Math.floor((Math.round((d-firstSunday)/86400000)+firstSunday.getDay())/7);const span=document.createElement('span');span.textContent=monthNames[m];span.style.left=`calc(${week} * (var(--cell-size) + var(--gap)))`;months.appendChild(span)}
+ scroll.appendChild(months);line.appendChild(scroll);section.appendChild(line);maps.appendChild(section);
+ });
+}
+build();
+document.getElementById('clear').addEventListener('click',()=>{if(confirm('Clear all completed days for all four heatmaps?')){data={};save();build()}});
+document.getElementById('export').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({year:YEAR,data},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='2027-habit-heatmaps.json';a.click();URL.revokeObjectURL(a.href)});
+document.getElementById('import').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const parsed=JSON.parse(await file.text());if(parsed.year!==YEAR||!parsed.data||typeof parsed.data!=='object')throw new Error('This file is not a 2027 heatmap backup.');data=parsed.data;save();build();document.getElementById('status').textContent='Imported 2027 heatmap data.'}catch(err){alert(err.message||'Could not import that file.')}e.target.value=''});
+</script>
+</body>
+</html>

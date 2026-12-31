@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2027 Annual Activity Tracker</title>
+<style>
+:root{
+  color-scheme:dark;--bg:#202020;--panel:#282828;--cell:#373737;--text:#f1f1f1;
+  --muted:#a7a7a7;--gap:3px;--cell-size:clamp(5px,.62vw,10px);
+  --card-gap:28px;--title-size:25px;--row-gap:4px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:22px 20px 32px}
+main{max-width:1600px;margin:auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+.top h1{font-size:22px;font-weight:500;margin:0}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,.file-label{border:1px solid #555;background:#292929;color:#eee;border-radius:6px;padding:7px 11px;font:inherit;font-size:12px;cursor:pointer}
+button:hover,.file-label:hover{background:#383838}
+input[type=file]{display:none}
+#settingsButton{font-size:17px;line-height:1;padding:7px 10px}
+.tip{color:var(--muted);font-size:12px;margin:0 0 22px}
+.status{color:var(--muted);font-size:12px;min-height:17px;margin-top:18px}
+.maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--card-gap) 30px;align-items:start}
+.heatmap{min-width:0;transform:translate(var(--move-x,0px),var(--move-y,0px))}
+.heatmap h2{font-size:var(--title-size);line-height:1.2;font-weight:450;margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.scroll{min-width:0;overflow-x:auto;padding:3px 1px 5px}
+.months{position:relative;height:19px;width:calc(53 * var(--cell-size) + 52 * var(--gap));color:#eee;font-size:10px;font-weight:600;margin-bottom:5px}
+.months span{position:absolute;top:0;white-space:nowrap}
+.weeks{display:grid;grid-template-columns:repeat(53,var(--cell-size));grid-template-rows:repeat(7,var(--cell-size));grid-auto-flow:column;gap:var(--gap);width:max-content}
+.day{width:var(--cell-size);height:var(--cell-size);min-width:0;background:var(--cell);border:0;border-radius:1px;padding:0;cursor:pointer;outline-offset:2px}
+.day:hover{outline:1px solid #eee}
+.day:focus-visible{outline:2px solid white}
+.day.empty{visibility:hidden;pointer-events:none}
+.settings{position:fixed;z-index:20;inset:0;background:#0009;display:none;align-items:flex-start;justify-content:flex-end;padding:16px}
+.settings.open{display:flex}
+.panel{width:min(440px,100%);max-height:calc(100vh - 32px);overflow:auto;background:#292929;border:1px solid #555;border-radius:12px;padding:18px;box-shadow:0 12px 50px #0009}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.panel h2{font-size:19px;font-weight:550;margin:0}
+.panel h3{font-size:13px;margin:18px 0 9px;color:#ddd}
+.field{display:grid;grid-template-columns:1fr;gap:5px;margin:10px 0}
+.field label{font-size:12px;color:#ccc}
+.field input[type=text],.field select{width:100%;background:#1e1e1e;color:#eee;border:1px solid #555;border-radius:6px;padding:8px;font:inherit}
+.field input[type=color]{width:100%;height:34px;background:#1e1e1e;border:1px solid #555;border-radius:6px;padding:3px}
+.field input[type=range]{width:100%;accent-color:#aaa}
+.range-line{display:flex;justify-content:space-between;color:#aaa;font-size:11px}
+.controls-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.panel-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.panel small{color:var(--muted)}
+@media(max-width:850px){.maps{grid-template-columns:1fr;gap:30px}.heatmap h2{font-size:22px}:root{--cell-size:clamp(6px,1.3vw,11px)}}
+@media(max-width:480px){body{padding:16px 11px 25px}.top h1{font-size:19px}.settings{padding:8px}.panel{max-height:calc(100vh - 16px)}}
+</style>
+</head>
+<body>
+<main>
+ <header class="top">
+  <h1 id="pageTitle">2027 — Annual Activity Tracker</h1>
+  <div class="actions">
+   <button id="clear">Clear all</button><button id="export">Export data</button>
+   <label class="file-label" for="import">Import data</label><input id="import" type="file" accept="application/json">
+   <button id="settingsButton" aria-label="Open settings" title="Settings">⚙</button>
+  </div>
+ </header>
+ <p class="tip">Click a square to mark that activity complete for the day. Click it again to clear it. Your changes are saved in this browser.</p>
+ <div id="maps" class="maps"></div>
+ <div class="status" id="status" aria-live="polite"></div>
+</main>
+
+<div class="settings" id="settingsOverlay" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+ <section class="panel">
+  <div class="panel-head"><h2 id="settingsTitle">Page settings</h2><button id="closeSettings" aria-label="Close settings">✕</button></div>
+  <div class="field"><label for="pageTitleInput">Page title</label><input id="pageTitleInput" type="text"></div>
+  <h3>Calendar being edited</h3>
+  <div class="field"><label for="habitSelect">Select calendar</label><select id="habitSelect"></select></div>
+  <div class="field"><label for="habitTitleInput">Calendar title</label><input id="habitTitleInput" type="text"></div>
+  <div class="field"><label for="habitColorInput">Completed-day colour</label><input id="habitColorInput" type="color"></div>
+  <h3>Position — selected calendar</h3>
+  <div class="field"><label for="moveX">Move left / right</label><input id="moveX" type="range" min="-100" max="100" value="0"><div class="range-line"><span>Left</span><span id="moveXValue">0 px</span><span>Right</span></div></div>
+  <div class="field"><label for="moveY">Move up / down</label><input id="moveY" type="range" min="-100" max="100" value="0"><div class="range-line"><span>Up</span><span id="moveYValue">0 px</span><span>Down</span></div></div>
+  <h3>Global layout</h3>
+  <div class="controls-grid">
+   <div class="field"><label for="cellSize">Square size</label><input id="cellSize" type="range" min="5" max="16" value="9"><div class="range-line"><span>Small</span><span id="cellSizeValue">9 px</span><span>Large</span></div></div>
+   <div class="field"><label for="cellGap">Square spacing</label><input id="cellGap" type="range" min="0" max="8" value="3"><div class="range-line"><span>Tight</span><span id="cellGapValue">3 px</span><span>Wide</span></div></div>
+   <div class="field"><label for="cardGap">Calendar spacing</label><input id="cardGap" type="range" min="8" max="70" value="28"><div class="range-line"><span>Close</span><span id="cardGapValue">28 px</span><span>Far</span></div></div>
+   <div class="field"><label for="titleSize">Title size</label><input id="titleSize" type="range" min="14" max="36" value="25"><div class="range-line"><span>Small</span><span id="titleSizeValue">25 px</span><span>Large</span></div></div>
+  </div>
+  <div class="panel-actions">
+   <button id="resetSelected">Reset selected position</button>
+   <button id="resetLayout">Reset layout</button>
+   <button id="resetAll">Reset all settings</button>
+  </div>
+  <p><small>Settings and daily marks are saved in this browser. Export your data regularly as a backup. Browser storage is separate on each device.</small></p>
+ </section>
+</div>
+
+<script>
+const YEAR=2027;
+const DEFAULT_HABITS=[
+ {name:'Gym',key:'gym',color:'#3478D4'},
+ {name:'Trading',key:'trading',color:'#D94B4B'},
+ {name:'Study',key:'study',color:'#D9AD37'},
+ {name:'Macros',key:'macros',color:'#32A879'}
+];
+const DATA_STORE='annual-habit-heatmaps-2027-v1';
+const SETTINGS_STORE='annual-habit-heatmaps-2027-settings-v2';
+const defaults={
+ pageTitle:'2027 — Annual Activity Tracker',
+ habits:DEFAULT_HABITS.map(h=>({...h,x:0,y:0})),
+ cellSize:9,cellGap:3,cardGap:28,titleSize:25
+};
+let data={};
+let settings=structuredClone(defaults);
+try{data=JSON.parse(localStorage.getItem(DATA_STORE)||'{}')||{}}catch(e){data={}}
+try{
+ const saved=JSON.parse(localStorage.getItem(SETTINGS_STORE)||'null');
+ if(saved){settings={...defaults,...saved,habits:defaults.habits.map(d=>({...d,...(saved.habits||[]).find(h=>h.key===d.key)}))};}
+}catch(e){}
+const start=new Date(YEAR,0,1),end=new Date(YEAR,11,31);
+const firstSunday=new Date(start);firstSunday.setDate(start.getDate()-start.getDay());
+const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const maps=document.getElementById('maps');
+const $=id=>document.getElementById(id);
+let selectedKey=settings.habits[0].key;
+function dateKey(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function saveData(){try{localStorage.setItem(DATA_STORE,JSON.stringify(data));$('status').textContent='Daily marks saved in this browser.'}catch(e){$('status').textContent='Browser storage unavailable. Export your data to keep a backup.'}}
+function saveSettings(){try{localStorage.setItem(SETTINGS_STORE,JSON.stringify(settings))}catch(e){}}
+function applyLayout(){
+ document.documentElement.style.setProperty('--cell-size',settings.cellSize+'px');
+ document.documentElement.style.setProperty('--gap',settings.cellGap+'px');
+ document.documentElement.style.setProperty('--card-gap',settings.cardGap+'px');
+ document.documentElement.style.setProperty('--title-size',settings.titleSize+'px');
+ $('pageTitle').textContent=settings.pageTitle;
+}
+function build(){
+ maps.innerHTML='';
+ settings.habits.forEach(h=>{
+  const section=document.createElement('section');section.className='heatmap';section.style.setProperty('--move-x',h.x+'px');section.style.setProperty('--move-y',h.y+'px');
+  const title=document.createElement('h2');title.textContent=h.name;section.appendChild(title);
+  const scroll=document.createElement('div');scroll.className='scroll';
+  const months=document.createElement('div');months.className='months';
+  for(let m=0;m<12;m++){
+   const d=new Date(YEAR,m,1);
+   const daysFromStart=Math.round((d-firstSunday)/86400000);
+   const week=Math.floor(daysFromStart/7);
+   const span=document.createElement('span');span.textContent=monthNames[m];
+   span.style.left=`calc(${week} * (var(--cell-size) + var(--gap)))`;months.appendChild(span);
+  }
+  scroll.appendChild(months);
+  const grid=document.createElement('div');grid.className='weeks';
+  for(let week=0;week<53;week++){
+   for(let dow=0;dow<7;dow++){
+    const d=new Date(firstSunday);d.setDate(firstSunday.getDate()+week*7+dow);
+    const cell=document.createElement('button');cell.className='day';cell.type='button';
+    if(d<start||d>end){cell.classList.add('empty');cell.disabled=true;cell.setAttribute('aria-hidden','true')}
+    else{
+     const key=dateKey(d);cell.dataset.date=key;cell.title=`${key} · ${h.name}`;
+     if(data[h.key]?.[key])cell.style.background=h.color;
+     cell.setAttribute('aria-label',`${key}, ${data[h.key]?.[key]?'completed':'not completed'}: ${h.name}`);
+     cell.addEventListener('click',()=>{
+      data[h.key]??={};
+      if(data[h.key][key])delete data[h.key][key];else data[h.key][key]=true;
+      cell.style.background=data[h.key][key]?h.color:'var(--cell)';
+      cell.setAttribute('aria-label',`${key}, ${data[h.key][key]?'completed':'not completed'}: ${h.name}`);
+      saveData();
+     });
+    }
+    grid.appendChild(cell);
+   }
+  }
+  scroll.appendChild(grid);section.appendChild(scroll);maps.appendChild(section);
+ });
+}
+function render(){applyLayout();build()}
+function updateRangeLabel(id,suffix=' px'){$(id+'Value').textContent=$(id).value+suffix}
+function populateSettings(){
+ $('pageTitleInput').value=settings.pageTitle;
+ $('habitSelect').innerHTML='';
+ settings.habits.forEach(h=>{const o=document.createElement('option');o.value=h.key;o.textContent=h.name;$('habitSelect').appendChild(o)});
+ $('habitSelect').value=selectedKey;loadSelected();
+ ['cellSize','cellGap','cardGap','titleSize'].forEach(id=>{$(id).value=settings[id];updateRangeLabel(id)});
+}
+function loadSelected(){
+ const h=settings.habits.find(x=>x.key===selectedKey)||settings.habits[0];
+ $('habitTitleInput').value=h.name;$('habitColorInput').value=h.color;
+ $('moveX').value=h.x;$('moveY').value=h.y;updateRangeLabel('moveX');updateRangeLabel('moveY');
+}
+function openSettings(){$('settingsOverlay').classList.add('open');populateSettings()}
+function closeSettings(){$('settingsOverlay').classList.remove('open')}
+$('settingsButton').addEventListener('click',openSettings);
+$('closeSettings').addEventListener('click',closeSettings);
+$('settingsOverlay').addEventListener('click',e=>{if(e.target===$('settingsOverlay'))closeSettings()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSettings()});
+$('pageTitleInput').addEventListener('input',e=>{settings.pageTitle=e.target.value;saveSettings();$('pageTitle').textContent=settings.pageTitle});
+$('habitSelect').addEventListener('change',e=>{selectedKey=e.target.value;loadSelected()});
+$('habitTitleInput').addEventListener('input',e=>{const h=settings.habits.find(x=>x.key===selectedKey);h.name=e.target.value;saveSettings();build();$('habitSelect').selectedOptions[0].textContent=h.name});
+$('habitColorInput').addEventListener('input',e=>{const h=settings.habits.find(x=>x.key===selectedKey);h.color=e.target.value;saveSettings();build()});
+['moveX','moveY'].forEach(id=>$(id).addEventListener('input',e=>{
+ const h=settings.habits.find(x=>x.key===selectedKey);h[id==='moveX'?'x':'y']=Number(e.target.value);updateRangeLabel(id);saveSettings();build();
+}));
+['cellSize','cellGap','cardGap','titleSize'].forEach(id=>$(id).addEventListener('input',e=>{
+ settings[id]=Number(e.target.value);updateRangeLabel(id);saveSettings();applyLayout();
+}));
+$('resetSelected').addEventListener('click',()=>{const h=settings.habits.find(x=>x.key===selectedKey);h.x=0;h.y=0;loadSelected();saveSettings();build()});
+$('resetLayout').addEventListener('click',()=>{
+ settings.cellSize=9;settings.cellGap=3;settings.cardGap=28;settings.titleSize=25;
+ settings.habits.forEach(h=>{h.x=0;h.y=0});populateSettings();saveSettings();render();
+});
+$('resetAll').addEventListener('click',()=>{
+ if(!confirm('Reset page title, calendar titles, colours and layout settings? Your completed-day data will be kept.'))return;
+ settings=structuredClone(defaults);selectedKey=settings.habits[0].key;populateSettings();saveSettings();render();
+});
+$('clear').addEventListener('click',()=>{if(confirm('Clear all completed days for all four calendars?')){data={};saveData();build()}});
+$('export').addEventListener('click',()=>{
+ const blob=new Blob([JSON.stringify({year:YEAR,data,settings},null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='2027-habit-heatmaps-backup.json';a.click();URL.revokeObjectURL(a.href);
+});
+$('import').addEventListener('change',async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{
+  const parsed=JSON.parse(await file.text());
+  if(parsed.year!==YEAR||!parsed.data||typeof parsed.data!=='object')throw new Error('This file is not a 2027 heatmap backup.');
+  data=parsed.data;
+  if(parsed.settings){settings={...defaults,...parsed.settings,habits:defaults.habits.map(d=>({...d,...(parsed.settings.habits||[]).find(h=>h.key===d.key)}))};saveSettings()}
+  saveData();render();populateSettings();$('status').textContent='Imported 2027 heatmap data and settings.';
+ }catch(err){alert(err.message||'Could not import that file.')}
+ e.target.value='';
+});
+render();
+</script>
+</body>
+</html>
